@@ -115,7 +115,7 @@ export default function AuthPage() {
         })
         
         if (signInError) throw signInError
-        toast.success('Witamy w grze! Konto utworzone')
+        toast.success('Konto zalozone! Mozesz od razu rzucac.')
         router.push('/')
         router.refresh()
       }
