@@ -10,7 +10,7 @@ interface Spot {
   name: string
   lat: number
   lng: number
-  is_active: boolean
+  is_approved: boolean
   description: string
 }
 
@@ -117,7 +117,7 @@ export function SpotMap() {
       const { data: spotsData } = await supabase
         .from("spots")
         .select("*")
-        .eq("is_active", true)
+        .eq("is_approved", true)
 
       if (spotsData) {
         setSpots(spotsData)
@@ -313,13 +313,13 @@ export function SpotMap() {
         description: newSpotDesc.trim(),
         lat: newSpotDraft.lat,
         lng: newSpotDraft.lng,
-        is_active: false, // pending admin approval
+        is_approved: false, // pending admin approval
         created_by: user.id,
       })
 
       if (error) throw error
 
-      toast.success("Spot zgloszony! Admin musi go zatwierdzic.")
+      toast.success("Dodano pomyslnie! Czeka na akceptacje admina, zanim pojawi sie na stronie.")
       handleCancelAddSpot()
     } catch (err) {
       toast.error("Blad przy zglaszaniu spota")
