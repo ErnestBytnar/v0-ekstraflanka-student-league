@@ -5,7 +5,8 @@ import { createClient } from "@/lib/supabase/client"
 import { 
   Check, X, ArrowLeft, Plus, Minus, Save, 
   Shield, Users, Calendar, MapPin, Trophy, 
-  BarChart3, GraduationCap, Clock, Database
+  BarChart3, GraduationCap, Clock, Database,
+  ChevronRight, Swords, Crown, RefreshCw, Trash2
 } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
@@ -85,9 +86,15 @@ export default function AdminPage() {
 
   // Tournament form state
   const [showTournamentForm, setShowTournamentForm] = useState(false)
-  const [tournamentForm, setTournamentForm] = useState({ name: '', teams: '' })
+  const [tournamentForm, setTournamentForm] = useState({ name: '', size: '4' })
   const [creatingTournament, setCreatingTournament] = useState(false)
   const [seeding, setSeeding] = useState(false)
+
+  // Advanced tournament state
+  const [selectedTournament, setSelectedTournament] = useState<Tournament | null>(null)
+  const [teamInput, setTeamInput] = useState('')
+  const [playerSearch, setPlayerSearch] = useState('')
+  const [savingBracket, setSavingBracket] = useState(false)
 
   useEffect(() => {
     const checkAdminAndLoadData = async () => {
@@ -247,11 +254,12 @@ export default function AdminPage() {
     
     try {
       const supabase = supabaseRef.current || createClient()
-      const teams = tournamentForm.teams.split(',').map(t => t.trim()).filter(Boolean)
+      const size = parseInt(tournamentForm.size)
       
       const bracketData = {
-        teams,
-        rounds: [],
+        teams: [] as string[],
+        size,
+        rounds: [] as { matches: { team1: string; team2: string; winner?: string }[] }[],
         currentRound: 0,
       }
 
@@ -268,14 +276,149 @@ export default function AdminPage() {
       if (error) throw error
 
       setTournaments((prev) => [data, ...prev])
-      setTournamentForm({ name: '', teams: '' })
+      setSelectedTournament(data)
+      setTournamentForm({ name: '', size: '4' })
       setShowTournamentForm(false)
-      toast.success("Turniej utworzony!")
+      toast.success("Turniej utworzony! Dodaj teraz zespoly.")
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Blad przy tworzeniu turnieju")
     } finally {
       setCreatingTournament(false)
     }
+  }
+
+  const addTeamToTournament = async () => {
+    if (!selectedTournament || !teamInput.trim()) return
+    const supabase = supabaseRef.current || createClient()
+    const bd = selectedTournament.bracket_data || {}
+    const teams: string[] = bd.teams || []
+    const size: number = bd.size || 4
+
+    if (teams.includes(teamInput.trim())) {
+      toast.error("Ten zespol juz jest w turnieju!"); return
+    }
+    if (teams.length >= size) {
+      toast.error(`Maksymalnie ${size} zespolow w tym turnieju!`); return
+    }
+
+    const newTeams = [...teams, teamInput.trim()]
+    const newBd = { ...bd, teams: newTeams }
+
+    const { data, error } = await supabase
+      .from("tournaments")
+      .update({ bracket_data: newBd })
+      .eq("id", selectedTournament.id)
+      .select().single()
+
+    if (error) { toast.error("Blad przy dodawaniu zespolu"); return }
+    setSelectedTournament(data)
+    setTournaments(prev => prev.map(t => t.id === data.id ? data : t))
+    setTeamInput('')
+    toast.success(`Zespol "${teamInput.trim()}" dodany!`)
+  }
+
+  const removeTeamFromTournament = async (teamName: string) => {
+    if (!selectedTournament) return
+    const supabase = supabaseRef.current || createClient()
+    const bd = selectedTournament.bracket_data || {}
+    const newTeams = (bd.teams || []).filter((t: string) => t !== teamName)
+    const newBd = { ...bd, teams: newTeams, rounds: [], currentRound: 0 }
+
+    const { data, error } = await supabase
+      .from("tournaments")
+      .update({ bracket_data: newBd })
+      .eq("id", selectedTournament.id)
+      .select().single()
+
+    if (error) { toast.error("Blad"); return }
+    setSelectedTournament(data)
+    setTournaments(prev => prev.map(t => t.id === data.id ? data : t))
+    toast.success("Zespol usuniety")
+  }
+
+  const generateBracket = async () => {
+    if (!selectedTournament) return
+    const bd = selectedTournament.bracket_data || {}
+    const teams: string[] = [...(bd.teams || [])]
+    const size: number = bd.size || 4
+
+    if (teams.length < 2) { toast.error("Potrzeba co najmniej 2 zespoly!"); return }
+
+    // Pad with byes if not a power of 2
+    while (teams.length < size) teams.push(`Bye ${teams.length + 1}`)
+
+    // Shuffle for bracket draw
+    for (let i = teams.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [teams[i], teams[j]] = [teams[j], teams[i]]
+    }
+
+    const firstRound: { team1: string; team2: string; winner?: string }[] = []
+    for (let i = 0; i < teams.length; i += 2) {
+      firstRound.push({ team1: teams[i], team2: teams[i + 1] || 'Bye' })
+    }
+
+    const supabase = supabaseRef.current || createClient()
+    const newBd = { ...bd, rounds: [{ matches: firstRound }], currentRound: 0 }
+
+    const { data, error } = await supabase
+      .from("tournaments")
+      .update({ bracket_data: newBd })
+      .eq("id", selectedTournament.id)
+      .select().single()
+
+    if (error) { toast.error("Blad generowania drabinki"); return }
+    setSelectedTournament(data)
+    setTournaments(prev => prev.map(t => t.id === data.id ? data : t))
+    toast.success("Drabinka wygenerowana!")
+  }
+
+  const setMatchWinner = async (roundIdx: number, matchIdx: number, winner: string) => {
+    if (!selectedTournament) return
+    const supabase = supabaseRef.current || createClient()
+    const bd = JSON.parse(JSON.stringify(selectedTournament.bracket_data || {}))
+    const rounds: { matches: { team1: string; team2: string; winner?: string }[] }[] = bd.rounds || []
+
+    rounds[roundIdx].matches[matchIdx].winner = winner
+
+    // Check if all matches in round have winners → generate next round
+    const roundMatches = rounds[roundIdx].matches
+    const allDone = roundMatches.every(m => m.winner)
+    if (allDone) {
+      const winners = roundMatches.map(m => m.winner!)
+      if (winners.length > 1) {
+        const nextMatches: { team1: string; team2: string; winner?: string }[] = []
+        for (let i = 0; i < winners.length; i += 2) {
+          nextMatches.push({ team1: winners[i], team2: winners[i + 1] || 'Bye' })
+        }
+        rounds.push({ matches: nextMatches })
+        bd.currentRound = roundIdx + 1
+        toast.success("Runda zakonczona! Nastepna runda wygenerowana automatycznie.")
+      } else {
+        // Tournament over
+        bd.winner = winners[0]
+        toast.success(`Turniej zakonczony! Zwyciezca: ${winners[0]}`)
+      }
+    }
+
+    bd.rounds = rounds
+    const { data, error } = await supabase
+      .from("tournaments")
+      .update({ bracket_data: bd, status: bd.winner ? 'finished' : 'active' })
+      .eq("id", selectedTournament.id)
+      .select().single()
+
+    if (error) { toast.error("Blad zapisu wyniku"); return }
+    setSelectedTournament(data)
+    setTournaments(prev => prev.map(t => t.id === data.id ? data : t))
+  }
+
+  const deleteTournament = async (tournamentId: string) => {
+    const supabase = supabaseRef.current || createClient()
+    await supabase.from("tournaments").delete().eq("id", tournamentId)
+    setTournaments(prev => prev.filter(t => t.id !== tournamentId))
+    if (selectedTournament?.id === tournamentId) setSelectedTournament(null)
+    toast.success("Turniej usuniety")
   }
 
   const handleLogout = async () => {
@@ -554,99 +697,318 @@ export default function AdminPage() {
 
         {/* Tournaments Tab */}
         {activeTab === "tournaments" && (
-          <div className="space-y-6">
-            <div className="bg-card border border-border rounded-lg p-6">
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="font-display font-black text-xl uppercase tracking-widest text-foreground">
-                  Turnieje
-                </h2>
-                <button
-                  onClick={() => setShowTournamentForm(!showTournamentForm)}
-                  className="flex items-center gap-2 bg-amber text-primary-foreground font-display font-bold text-sm uppercase tracking-widest px-4 py-2 rounded hover:opacity-90 transition-opacity"
-                >
-                  <Plus className="w-4 h-4" />
-                  Nowy Turniej
-                </button>
-              </div>
+          <div className="grid md:grid-cols-3 gap-6">
+            {/* Left: Tournament List */}
+            <div className="md:col-span-1 space-y-4">
+              <div className="bg-card border border-border rounded-lg p-4">
+                <div className="flex items-center justify-between mb-4">
+                  <h2 className="font-display font-black text-base uppercase tracking-widest text-foreground">
+                    Turnieje
+                  </h2>
+                  <button
+                    onClick={() => setShowTournamentForm(!showTournamentForm)}
+                    className="flex items-center gap-1.5 bg-amber text-primary-foreground font-display font-bold text-xs uppercase tracking-widest px-3 py-1.5 rounded hover:opacity-90 transition-opacity"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Nowy
+                  </button>
+                </div>
 
-              {showTournamentForm && (
-                <div className="border border-amber/40 bg-amber/5 rounded-lg p-4 mb-6">
-                  <div className="space-y-4">
+                {showTournamentForm && (
+                  <div className="border border-amber/40 bg-amber/5 rounded-lg p-3 mb-4 space-y-3">
                     <div>
-                      <label className="block font-sans text-xs text-muted-foreground uppercase tracking-widest mb-1">
-                        Nazwa turnieju
-                      </label>
+                      <label className="block font-sans text-xs text-muted-foreground uppercase tracking-widest mb-1">Nazwa</label>
                       <input
                         type="text"
                         value={tournamentForm.name}
                         onChange={(e) => setTournamentForm({ ...tournamentForm, name: e.target.value })}
-                        placeholder="np. Puchar Rzeszowa 2026"
+                        placeholder="Puchar Rzeszowa 2026"
                         className="w-full bg-background border border-border rounded px-3 py-2 font-sans text-sm text-foreground focus:outline-none focus:border-amber transition-colors"
                       />
                     </div>
                     <div>
-                      <label className="block font-sans text-xs text-muted-foreground uppercase tracking-widest mb-1">
-                        Zespoly (oddzielone przecinkiem)
-                      </label>
-                      <input
-                        type="text"
-                        value={tournamentForm.teams}
-                        onChange={(e) => setTournamentForm({ ...tournamentForm, teams: e.target.value })}
-                        placeholder="np. Druzyna A, Druzyna B, Druzyna C, Druzyna D"
+                      <label className="block font-sans text-xs text-muted-foreground uppercase tracking-widest mb-1">Rozmiar drabinki</label>
+                      <select
+                        value={tournamentForm.size}
+                        onChange={(e) => setTournamentForm({ ...tournamentForm, size: e.target.value })}
                         className="w-full bg-background border border-border rounded px-3 py-2 font-sans text-sm text-foreground focus:outline-none focus:border-amber transition-colors"
-                      />
+                      >
+                        <option value="4">4 zespoly</option>
+                        <option value="8">8 zespolow</option>
+                        <option value="16">16 zespolow</option>
+                      </select>
                     </div>
                     <div className="flex gap-2">
                       <button
                         onClick={createTournament}
                         disabled={creatingTournament || !tournamentForm.name}
-                        className="bg-amber text-primary-foreground font-display font-bold text-sm uppercase tracking-widest px-4 py-2 rounded hover:opacity-90 transition-opacity disabled:opacity-50"
+                        className="flex-1 bg-amber text-primary-foreground font-display font-bold text-xs uppercase tracking-widest py-2 rounded hover:opacity-90 transition-opacity disabled:opacity-50"
                       >
-                        {creatingTournament ? "Tworzenie..." : "Utworz"}
+                        {creatingTournament ? "..." : "Utworz"}
                       </button>
                       <button
                         onClick={() => setShowTournamentForm(false)}
-                        className="bg-secondary border border-border text-muted-foreground font-display font-bold text-sm uppercase tracking-widest px-4 py-2 rounded hover:border-amber transition-colors"
+                        className="px-3 py-2 bg-secondary border border-border text-muted-foreground rounded hover:border-amber transition-colors"
                       >
-                        Anuluj
+                        <X className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   </div>
-                </div>
-              )}
+                )}
 
-              {tournaments.length === 0 ? (
-                <p className="text-muted-foreground text-center py-8">Brak turniejow</p>
-              ) : (
-                <div className="space-y-4">
-                  {tournaments.map((tournament) => (
-                    <div key={tournament.id} className="border border-border rounded-lg p-4">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <h3 className="font-display font-bold text-foreground">{tournament.name}</h3>
-                          <p className="text-xs text-muted-foreground mt-1">
-                            Status: <span className={tournament.status === 'active' ? 'text-neon' : 'text-muted-foreground'}>{tournament.status}</span>
-                            {' | '}
-                            Utworzono: {new Date(tournament.created_at).toLocaleDateString('pl-PL')}
-                          </p>
-                          {tournament.bracket_data?.teams && (
-                            <p className="text-xs text-muted-foreground mt-1">
-                              Zespolow: {tournament.bracket_data.teams.length}
-                            </p>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <span className={`px-2 py-1 rounded text-xs font-semibold ${
-                            tournament.status === 'active' 
-                              ? 'bg-neon/20 text-neon' 
+                {tournaments.length === 0 ? (
+                  <p className="text-muted-foreground text-sm text-center py-4">Brak turniejow</p>
+                ) : (
+                  <div className="space-y-2">
+                    {tournaments.map((t) => (
+                      <button
+                        key={t.id}
+                        onClick={() => setSelectedTournament(t)}
+                        className={`w-full text-left p-3 rounded border transition-all ${
+                          selectedTournament?.id === t.id
+                            ? 'border-amber bg-amber/10'
+                            : 'border-border hover:border-amber/50'
+                        }`}
+                      >
+                        <p className="font-display font-bold text-sm text-foreground">{t.name}</p>
+                        <div className="flex items-center justify-between mt-1">
+                          <span className="font-sans text-xs text-muted-foreground">
+                            {t.bracket_data?.teams?.length || 0}/{t.bracket_data?.size || '?'} zespolow
+                          </span>
+                          <span className={`text-xs px-2 py-0.5 rounded-full ${
+                            t.bracket_data?.winner
+                              ? 'bg-amber/20 text-amber'
+                              : t.status === 'active'
+                              ? 'bg-neon/20 text-neon'
                               : 'bg-muted text-muted-foreground'
                           }`}>
-                            {tournament.status === 'active' ? 'Aktywny' : 'Zakonczony'}
+                            {t.bracket_data?.winner ? 'Zakonczony' : t.status === 'active' ? 'Aktywny' : t.status}
                           </span>
                         </div>
-                      </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Right: Bracket Manager */}
+            <div className="md:col-span-2">
+              {!selectedTournament ? (
+                <div className="bg-card border border-border rounded-lg p-12 flex flex-col items-center justify-center text-center">
+                  <Trophy className="w-10 h-10 text-amber/30 mb-3" />
+                  <p className="font-display font-bold text-muted-foreground">Wybierz turniej z listy</p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {/* Tournament header */}
+                  <div className="bg-card border border-border rounded-lg p-4 flex items-center justify-between">
+                    <div>
+                      <h3 className="font-display font-black text-lg uppercase tracking-widest text-foreground">{selectedTournament.name}</h3>
+                      {selectedTournament.bracket_data?.winner && (
+                        <div className="flex items-center gap-2 mt-1">
+                          <Crown className="w-4 h-4 text-amber" />
+                          <span className="font-display font-bold text-amber text-sm">
+                            Zwyciezca: {selectedTournament.bracket_data.winner}
+                          </span>
+                        </div>
+                      )}
                     </div>
-                  ))}
+                    <button
+                      onClick={() => deleteTournament(selectedTournament.id)}
+                      className="p-2 text-muted-foreground hover:text-red-400 transition-colors"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Team registration */}
+                  {!selectedTournament.bracket_data?.rounds?.length && (
+                    <div className="bg-card border border-border rounded-lg p-4">
+                      <h4 className="font-display font-bold text-sm uppercase tracking-widest text-foreground mb-3 flex items-center gap-2">
+                        <Users className="w-4 h-4 text-amber" />
+                        Zespoly ({selectedTournament.bracket_data?.teams?.length || 0}/{selectedTournament.bracket_data?.size || 4})
+                      </h4>
+
+                      {/* Add team */}
+                      <div className="flex gap-2 mb-3">
+                        <input
+                          value={teamInput}
+                          onChange={(e) => setTeamInput(e.target.value)}
+                          onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) addTeamToTournament() }}
+                          placeholder="Nazwa zespolu lub nick gracza"
+                          className="flex-1 bg-secondary border border-border rounded px-3 py-2 font-sans text-sm text-foreground focus:outline-none focus:border-amber transition-colors"
+                        />
+                        <button
+                          onClick={addTeamToTournament}
+                          disabled={!teamInput.trim()}
+                          className="bg-amber text-primary-foreground font-display font-bold text-xs uppercase tracking-widest px-3 py-2 rounded hover:opacity-90 transition-opacity disabled:opacity-50"
+                        >
+                          <Plus className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      {/* Quick-add from players */}
+                      <div className="mb-3">
+                        <p className="font-sans text-xs text-muted-foreground mb-2">Lub wybierz z graczy:</p>
+                        <input
+                          value={playerSearch}
+                          onChange={(e) => setPlayerSearch(e.target.value)}
+                          placeholder="Szukaj gracza..."
+                          className="w-full bg-secondary border border-border rounded px-3 py-1.5 font-sans text-xs text-foreground focus:outline-none focus:border-amber transition-colors mb-2"
+                        />
+                        <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+                          {players
+                            .filter(p => p.nickname.toLowerCase().includes(playerSearch.toLowerCase()))
+                            .filter(p => !(selectedTournament.bracket_data?.teams || []).includes(p.nickname))
+                            .slice(0, 12)
+                            .map(p => (
+                              <button
+                                key={p.id}
+                                onClick={() => { setTeamInput(p.nickname) }}
+                                className="px-2 py-1 bg-secondary border border-border rounded text-xs font-sans text-muted-foreground hover:border-amber hover:text-foreground transition-colors"
+                              >
+                                {p.nickname}
+                              </button>
+                            ))
+                          }
+                        </div>
+                      </div>
+
+                      {/* Team list */}
+                      {(selectedTournament.bracket_data?.teams?.length || 0) > 0 && (
+                        <div className="space-y-1.5">
+                          {(selectedTournament.bracket_data.teams as string[]).map((team, i) => (
+                            <div key={team} className="flex items-center justify-between px-3 py-2 bg-secondary rounded">
+                              <span className="font-display font-bold text-sm text-foreground">
+                                <span className="text-amber mr-2">#{i + 1}</span>{team}
+                              </span>
+                              <button onClick={() => removeTeamFromTournament(team)} className="text-muted-foreground hover:text-red-400 transition-colors">
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Generate bracket button */}
+                      {(selectedTournament.bracket_data?.teams?.length || 0) >= 2 && (
+                        <button
+                          onClick={generateBracket}
+                          className="mt-4 w-full flex items-center justify-center gap-2 bg-amber text-primary-foreground font-display font-bold text-sm uppercase tracking-widest py-2.5 rounded hover:opacity-90 transition-opacity"
+                        >
+                          <Swords className="w-4 h-4" />
+                          Generuj Drabinke (losowanie)
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Bracket rounds */}
+                  {(selectedTournament.bracket_data?.rounds?.length || 0) > 0 && (
+                    <div className="bg-card border border-border rounded-lg p-4">
+                      <div className="flex items-center justify-between mb-4">
+                        <h4 className="font-display font-bold text-sm uppercase tracking-widest text-foreground flex items-center gap-2">
+                          <Swords className="w-4 h-4 text-amber" />
+                          Drabinka
+                        </h4>
+                        {!selectedTournament.bracket_data?.winner && (
+                          <button
+                            onClick={generateBracket}
+                            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-amber transition-colors"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" />
+                            Resetuj
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="overflow-x-auto">
+                        <div className="flex gap-6 min-w-max pb-2">
+                          {(selectedTournament.bracket_data.rounds as { matches: { team1: string; team2: string; winner?: string }[] }[]).map((round, roundIdx) => {
+                            const roundNames = ['1/8 Finalu', 'Cwierc Finalu', 'Pol Finalu', 'Finał', 'Finał']
+                            const totalRounds = selectedTournament.bracket_data.rounds.length
+                            const roundLabel = totalRounds <= 2
+                              ? (roundIdx === 0 ? 'Pol Finalu' : 'Final')
+                              : roundIdx < roundNames.length ? roundNames[roundIdx] : `Runda ${roundIdx + 1}`
+
+                            return (
+                              <div key={roundIdx} className="flex flex-col gap-4">
+                                <p className="font-display font-bold text-xs uppercase tracking-widest text-amber text-center">{roundLabel}</p>
+                                {round.matches.map((match, matchIdx) => (
+                                  <div
+                                    key={matchIdx}
+                                    className={`border rounded-lg p-3 min-w-40 ${
+                                      match.winner ? 'border-neon/30 bg-neon/5' : 'border-border bg-secondary'
+                                    }`}
+                                  >
+                                    {/* Team 1 */}
+                                    <button
+                                      onClick={() => !match.winner && match.team2 !== 'Bye' && setMatchWinner(roundIdx, matchIdx, match.team1)}
+                                      disabled={!!match.winner || match.team2 === 'Bye'}
+                                      className={`w-full text-left px-2 py-1.5 rounded text-sm font-display font-bold transition-all mb-1.5 ${
+                                        match.winner === match.team1
+                                          ? 'bg-neon/20 text-neon border border-neon/40'
+                                          : match.winner
+                                          ? 'text-muted-foreground line-through'
+                                          : 'hover:bg-amber/10 hover:text-amber text-foreground'
+                                      } disabled:cursor-default`}
+                                    >
+                                      {match.team1}
+                                      {match.winner === match.team1 && <ChevronRight className="inline w-3 h-3 ml-1" />}
+                                    </button>
+
+                                    <div className="text-xs text-center text-muted-foreground font-sans my-0.5">vs</div>
+
+                                    {/* Team 2 */}
+                                    <button
+                                      onClick={() => !match.winner && match.team2 !== 'Bye' && setMatchWinner(roundIdx, matchIdx, match.team2)}
+                                      disabled={!!match.winner || match.team2 === 'Bye'}
+                                      className={`w-full text-left px-2 py-1.5 rounded text-sm font-display font-bold transition-all ${
+                                        match.winner === match.team2
+                                          ? 'bg-neon/20 text-neon border border-neon/40'
+                                          : match.winner
+                                          ? 'text-muted-foreground line-through'
+                                          : match.team2 === 'Bye'
+                                          ? 'text-muted-foreground/50 cursor-default'
+                                          : 'hover:bg-amber/10 hover:text-amber text-foreground'
+                                      } disabled:cursor-default`}
+                                    >
+                                      {match.team2}
+                                      {match.winner === match.team2 && <ChevronRight className="inline w-3 h-3 ml-1" />}
+                                    </button>
+
+                                    {/* Auto-advance Bye */}
+                                    {match.team2 === 'Bye' && !match.winner && (
+                                      <button
+                                        onClick={() => setMatchWinner(roundIdx, matchIdx, match.team1)}
+                                        className="w-full mt-2 text-xs font-sans text-muted-foreground hover:text-amber transition-colors"
+                                      >
+                                        Walkowiec
+                                      </button>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                            )
+                          })}
+
+                          {/* Winner column */}
+                          {selectedTournament.bracket_data?.winner && (
+                            <div className="flex flex-col items-center justify-center min-w-40">
+                              <Crown className="w-8 h-8 text-amber mb-2" />
+                              <p className="font-display font-black text-xs uppercase tracking-widest text-amber text-center mb-1">Zwyciezca</p>
+                              <p className="font-display font-black text-base text-foreground text-center">{selectedTournament.bracket_data.winner}</p>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <p className="font-sans text-xs text-muted-foreground mt-4 text-center">
+                        Kliknij na nazwe zespolu zeby zaznaczyc zwyciezce meczu
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

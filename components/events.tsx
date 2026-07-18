@@ -126,7 +126,7 @@ export function Events() {
       if (user.is_admin) {
         toast.success('Event utworzony i zatwierdzony!')
       } else {
-        toast.success('Event wyslany do moderacji!')
+        toast.success('Dodano pomyslnie! Czeka na akceptacje admina, zanim pojawi sie na stronie.')
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Blad tworzenia eventu')
