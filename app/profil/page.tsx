@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client'
 import { ArrowLeft, Edit2, LogOut, Award, Target, GraduationCap } from 'lucide-react'
 import Link from 'next/link'
 import { toast } from 'sonner'
+import { getDivision, getDivisionProgress } from '@/lib/ranks'
 
 interface Profile {
   id: string
@@ -15,13 +16,6 @@ interface Profile {
   points: number
   avatar_url?: string
 }
-
-const RANK_THRESHOLDS = [
-  { min: 0, max: 10, name: 'Swiezak', icon: 'bottle' },
-  { min: 11, max: 30, name: 'Amateur', icon: 'bottle-half' },
-  { min: 31, max: 75, name: 'Mistrz', icon: 'bottle-full' },
-  { min: 76, max: Infinity, name: 'Legenda', icon: 'trophy' },
-]
 
 export default function ProfilPage() {
   const router = useRouter()
@@ -89,10 +83,6 @@ export default function ProfilPage() {
     fetchProfile()
   }, [router])
 
-  const getRankInfo = (points: number) => {
-    return RANK_THRESHOLDS.find((r) => points >= r.min && points <= r.max) || RANK_THRESHOLDS[0]
-  }
-
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!profile) return
@@ -159,8 +149,8 @@ export default function ProfilPage() {
     )
   }
 
-  const rankInfo = getRankInfo(profile.points)
-  const rankProgress = Math.min(profile.points % 25, 25)
+  const rankInfo = getDivision(profile.points)
+  const rankProgress = getDivisionProgress(profile.points)
 
   return (
     <div className="min-h-screen bg-background">
@@ -230,11 +220,11 @@ export default function ProfilPage() {
                   <div className="h-2 bg-secondary rounded-full overflow-hidden">
                     <div
                       className="h-full bg-amber transition-all"
-                      style={{ width: `${(rankProgress / 25) * 100}%` }}
+                      style={{ width: `${rankProgress.percent}%` }}
                     />
                   </div>
                   <p className="font-sans text-xs text-muted-foreground mt-1">
-                    {profile.points} / 100 punktow
+                    {rankProgress.required ? `${profile.points} / ${rankProgress.required} punktów` : `${profile.points} punktów — najwyższa dywizja`}
                   </p>
                 </div>
 
@@ -250,8 +240,7 @@ export default function ProfilPage() {
                       Ranga
                     </p>
                     <div className="flex items-center gap-2 mt-1">
-                      {rankInfo.icon === 'trophy' && <Award className="w-5 h-5 text-amber" />}
-                      {rankInfo.icon !== 'trophy' && <Target className="w-5 h-5 text-amber" />}
+                      {rankInfo.name === 'Ekstraklasa' ? <Award className="w-5 h-5 text-amber" /> : <Target className="w-5 h-5 text-amber" />}
                       <span className="font-display font-bold text-foreground">{rankInfo.name}</span>
                     </div>
                   </div>

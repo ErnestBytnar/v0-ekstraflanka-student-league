@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/client"
 import { 
   Check, X, ArrowLeft, Plus, Minus, Save, 
   Shield, Users, Calendar, MapPin, Trophy, 
-  BarChart3, GraduationCap, Clock, Database,
+  BarChart3, GraduationCap, Clock,
   ChevronRight, Swords, Crown, RefreshCw, Trash2
 } from "lucide-react"
 import Link from "next/link"
@@ -88,7 +88,6 @@ export default function AdminPage() {
   const [showTournamentForm, setShowTournamentForm] = useState(false)
   const [tournamentForm, setTournamentForm] = useState({ name: '', size: '4' })
   const [creatingTournament, setCreatingTournament] = useState(false)
-  const [seeding, setSeeding] = useState(false)
 
   // Advanced tournament state
   const [selectedTournament, setSelectedTournament] = useState<Tournament | null>(null)
@@ -425,27 +424,6 @@ export default function AdminPage() {
     const supabase = supabaseRef.current || createClient()
     await supabase.auth.signOut()
     router.push("/auth/login")
-  }
-
-  const handleSeedData = async () => {
-    setSeeding(true)
-    try {
-      const response = await fetch('/api/admin/seed', {
-        method: 'POST',
-      })
-      const data = await response.json()
-      
-      if (!response.ok) throw new Error(data.error)
-      
-      toast.success(`Dane testowe dodane! Eventow: ${data.results.events}, Spotow: ${data.results.spots}, Turniejow: ${data.results.tournaments}`)
-      
-      // Reload data
-      window.location.reload()
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Blad przy seedowaniu')
-    } finally {
-      setSeeding(false)
-    }
   }
 
   if (loading) {
@@ -1092,24 +1070,6 @@ export default function AdminPage() {
               )}
             </div>
 
-            {/* Developer Tools */}
-            <div className="bg-card border border-border rounded-lg p-6">
-              <h2 className="font-display font-black text-xl uppercase tracking-widest text-foreground mb-6 flex items-center gap-2">
-                <Database className="w-5 h-5 text-amber" />
-                Narzedzia Developerskie
-              </h2>
-              <p className="text-sm text-muted-foreground mb-4">
-                Wygeneruj dane testowe do bazy danych (eventy, spoty, turnieje, zgloszenia meczy).
-              </p>
-              <button
-                onClick={handleSeedData}
-                disabled={seeding}
-                className="flex items-center gap-2 bg-amber text-primary-foreground font-display font-bold text-sm uppercase tracking-widest px-6 py-3 rounded hover:opacity-90 transition-opacity disabled:opacity-50"
-              >
-                <Database className="w-4 h-4" />
-                {seeding ? 'Generowanie...' : 'Generuj Dane Testowe'}
-              </button>
-            </div>
           </div>
         )}
       </div>

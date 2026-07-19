@@ -78,49 +78,28 @@ export default function AuthPage() {
     setRegError('')
 
     try {
-      const supabase = createClient()
-      
-      // Sign up
-      const { data, error: signUpError } = await supabase.auth.signUp({
-        email: regEmail,
-        password: regPassword,
-        options: {
-          emailRedirectTo:
-            process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL ??
-            `${window.location.origin}/auth/callback`,
-        },
-      })
-      
-      if (signUpError) throw signUpError
-      
-      // Create profile immediately
-      if (data.user) {
-        const { error: profileError } = await supabase
-          .from('profiles')
-          .insert({
-            id: data.user.id,
-            nickname: regNickname,
-            faculty: regFaculty,
-            university: regUniversity,
-            points: 0,
-            is_admin: false,
-          })
-        
-        if (profileError) throw profileError
-        
-        // Sign in after registration
-        const { error: signInError } = await supabase.auth.signInWithPassword({
+      const response = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
           email: regEmail,
           password: regPassword,
-        })
-        
-        if (signInError) throw signInError
-        toast.success('Konto zalozone! Mozesz od razu rzucac.')
-        router.push('/')
-        router.refresh()
-      }
+          nickname: regNickname,
+          faculty: regFaculty,
+          university: regUniversity,
+        }),
+      })
+      const result = await response.json()
+
+      if (!response.ok) throw new Error(result.error || 'Nie udało się utworzyć konta.')
+
+      toast.success('Konto założone! Możesz od razu rzucać.')
+      router.push('/')
+      router.refresh()
     } catch (error: unknown) {
-      setRegError(error instanceof Error ? error.message : 'Blad rejestracji')
+      const message = error instanceof Error ? error.message : 'Błąd rejestracji'
+      setRegError(message)
+      toast.error(message)
     } finally {
       setRegLoading(false)
     }
@@ -149,7 +128,7 @@ export default function AuthPage() {
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            Zaloguj sie
+            Zaloguj się
           </button>
           <button
             onClick={() => setTab('register')}
@@ -185,7 +164,7 @@ export default function AuthPage() {
 
             <div>
               <label className="block font-sans text-xs text-muted-foreground uppercase tracking-widest mb-2">
-                Haslo
+                Hasło
               </label>
               <div className="relative">
                 <Lock className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" />
@@ -211,7 +190,7 @@ export default function AuthPage() {
               disabled={loginLoading}
               className="w-full bg-amber text-primary-foreground font-display font-bold text-sm uppercase tracking-widest px-4 py-3 rounded hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {loginLoading ? 'Logowanie...' : 'Zaloguj sie'}
+              {loginLoading ? 'Logowanie...' : 'Zaloguj się'}
             </button>
           </form>
         )}
@@ -299,7 +278,7 @@ export default function AuthPage() {
 
             <div>
               <label className="block font-sans text-xs text-muted-foreground uppercase tracking-widest mb-2">
-                Haslo
+                Hasło
               </label>
               <div className="relative">
                 <Lock className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" />
@@ -325,14 +304,14 @@ export default function AuthPage() {
               disabled={regLoading}
               className="w-full bg-amber text-primary-foreground font-display font-bold text-sm uppercase tracking-widest px-4 py-3 rounded hover:opacity-90 transition-opacity disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {regLoading ? 'Rejestrowanie...' : 'Zarejestruj sie'}
+              {regLoading ? 'Rejestrowanie...' : 'Zarejestruj się'}
             </button>
           </form>
         )}
 
         {/* Footer note */}
         <p className="text-center text-xs text-muted-foreground mt-6 font-sans">
-          Tylko osoby pelnolethe (18+) moga sie zarejestrowac
+          Tylko osoby pełnoletnie (18+) mogą się zarejestrować
         </p>
       </div>
     </div>

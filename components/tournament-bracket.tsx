@@ -18,6 +18,7 @@ interface Tournament {
         winner?: string
       }[]
     }[]
+    champion?: string
   }
   status: string
   created_at: string
@@ -53,27 +54,6 @@ export function TournamentBracket() {
 
     fetchTournaments()
   }, [])
-
-  const generateBracket = (teams: string[]) => {
-    // Generate a simple bracket visualization
-    const rounds: { team1: string; team2: string }[][] = []
-    let currentTeams = [...teams]
-    
-    while (currentTeams.length > 1) {
-      const round: { team1: string; team2: string }[] = []
-      for (let i = 0; i < currentTeams.length; i += 2) {
-        round.push({
-          team1: currentTeams[i] || "TBD",
-          team2: currentTeams[i + 1] || "TBD",
-        })
-      }
-      rounds.push(round)
-      // For visualization, we just show the structure
-      currentTeams = round.map((_, i) => `Zwyciezca ${i + 1}`)
-    }
-    
-    return rounds
-  }
 
   if (loading) {
     return (
@@ -112,9 +92,7 @@ export function TournamentBracket() {
     )
   }
 
-  const bracket = selectedTournament?.bracket_data?.teams 
-    ? generateBracket(selectedTournament.bracket_data.teams)
-    : []
+  const bracket = selectedTournament?.bracket_data?.rounds?.map((round) => round.matches) ?? []
 
   return (
     <section id="turnieje" className="py-20 px-4">
@@ -196,15 +174,15 @@ export function TournamentBracket() {
                         >
                           <div className="border-b border-border px-4 py-3 flex items-center justify-between gap-4 min-w-[180px]">
                             <span className="font-sans text-sm text-foreground truncate">
-                              {match.team1}
+                              {match.team1 || 'Do ustalenia'}
                             </span>
-                            <span className="font-display font-bold text-amber">-</span>
+                            <span className="font-display font-bold text-amber">{match.score1 ?? '—'}</span>
                           </div>
                           <div className="px-4 py-3 flex items-center justify-between gap-4">
                             <span className="font-sans text-sm text-foreground truncate">
-                              {match.team2}
+                              {match.team2 || 'Do ustalenia'}
                             </span>
-                            <span className="font-display font-bold text-amber">-</span>
+                            <span className="font-display font-bold text-amber">{match.score2 ?? '—'}</span>
                           </div>
                         </div>
                       ))}
@@ -220,7 +198,9 @@ export function TournamentBracket() {
                     </div>
                     <div className="border-2 border-amber/40 rounded-lg bg-amber/5 px-6 py-6 text-center min-w-[140px]">
                       <Trophy className="w-8 h-8 text-amber mx-auto mb-2" />
-                      <span className="font-display font-bold text-foreground">TBD</span>
+                      <span className="font-display font-bold text-foreground">
+                        {selectedTournament.bracket_data.champion || 'Do wyłonienia'}
+                      </span>
                     </div>
                   </div>
                 </div>

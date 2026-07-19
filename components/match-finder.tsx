@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import { Users, Clock, MapPin, Flame, Shield, Star, Plus, X, Send } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
 import { toast } from "sonner"
+import { getDivision } from "@/lib/ranks"
 
 type Level = "Kazdy" | "Sredni" | "Zaawansowany" | "Pro"
 
@@ -16,6 +17,7 @@ interface MatchRequest {
   created_at: string
   profile?: {
     nickname: string
+    points: number
   }
 }
 
@@ -51,7 +53,7 @@ export function MatchFinder() {
       .from("match_requests")
       .select(`
         *,
-        profile:profiles!match_requests_user_id_fkey(nickname)
+        profile:profiles!match_requests_user_id_fkey(nickname, points)
       `)
       .order("created_at", { ascending: false })
       .limit(20)
@@ -250,6 +252,7 @@ export function MatchFinder() {
               const lvl = LEVEL_STYLE[level]
               const LevelIcon = lvl.icon
               const authorName = request.profile?.nickname || "Anonim"
+              const division = getDivision(request.profile?.points)
               
               return (
                 <div
@@ -267,6 +270,9 @@ export function MatchFinder() {
                         </div>
                         <span className="font-display font-bold text-sm text-foreground">
                           {authorName}
+                        </span>
+                        <span className={`rounded-full border px-2 py-0.5 font-sans text-[10px] font-semibold uppercase tracking-wider ${division.badgeClass}`}>
+                          {division.name}
                         </span>
                         <span className="text-muted-foreground font-sans text-xs">
                           · {getTimeAgo(request.created_at)}

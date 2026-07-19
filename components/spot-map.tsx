@@ -96,6 +96,11 @@ export function SpotMap() {
 
     return () => {
       mounted = false
+      markersRef.current.clear()
+      newMarkerRef.current = null
+      mapInstanceRef.current?.remove()
+      mapInstanceRef.current = null
+      L = null
     }
   }, [])
 
@@ -114,11 +119,12 @@ export function SpotMap() {
         if (profile) setUser({ id: authUser.id, nickname: profile.nickname })
       }
 
-      const { data: spotsData } = await supabase
+      const { data: spotsData, error: spotsError } = await supabase
         .from("spots")
         .select("*")
         .eq("is_approved", true)
 
+      if (spotsError) toast.error("Nie udało się pobrać zatwierdzonych spotów.")
       if (spotsData) {
         setSpots(spotsData)
         if (spotsData.length > 0) setSelected(spotsData[0])
@@ -168,7 +174,7 @@ export function SpotMap() {
           box-shadow: 0 0 ${isCheckedIn ? '12px #22c55e88' : '6px #f59e0b44'};
           display: flex; align-items: center; justify-content: center;
         ">
-          <span style="transform: rotate(45deg); font-size: 14px;">${activeCount > 0 ? activeCount : '📍'}</span>
+          <span style="transform: rotate(45deg); color:#111827; font:700 12px sans-serif;">${activeCount > 0 ? activeCount : 'EF'}</span>
         </div>
       `
 

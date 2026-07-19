@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { createClient } from "@/lib/supabase/client"
 import { Target, Droplets, Trophy, TrendingUp, Flame, Star, Shield, Crown, Award, Activity, GraduationCap } from "lucide-react"
+import { getDivision, getDivisionProgress } from "@/lib/ranks"
 
 interface Profile {
   id: string
@@ -21,13 +22,6 @@ interface MatchRequest {
   players_needed: number
   created_at: string
 }
-
-const RANK_THRESHOLDS = [
-  { min: 0, max: 10, name: 'Swiezak', color: 'text-muted-foreground' },
-  { min: 11, max: 30, name: 'Amateur', color: 'text-neon' },
-  { min: 31, max: 75, name: 'Mistrz', color: 'text-amber' },
-  { min: 76, max: Infinity, name: 'Legenda', color: 'text-amber' },
-]
 
 const BADGES = [
   { icon: Crown, label: "Krol Flanki", description: "10 wygranych z rzedu", pointsRequired: 50 },
@@ -95,10 +89,6 @@ export function Dashboard() {
     fetchData()
   }, [])
 
-  const getRankInfo = (points: number) => {
-    return RANK_THRESHOLDS.find((r) => points >= r.min && points <= r.max) || RANK_THRESHOLDS[0]
-  }
-
   const getStats = (profile: Profile | null) => {
     if (!profile) return []
     const points = profile.points || 0
@@ -136,8 +126,8 @@ export function Dashboard() {
   }
 
   const stats = getStats(profile)
-  const rankInfo = profile ? getRankInfo(profile.points) : RANK_THRESHOLDS[0]
-  const progressToNext = profile ? Math.min((profile.points % 25) / 25 * 100, 100) : 0
+  const rankInfo = getDivision(profile?.points)
+  const progressToNext = getDivisionProgress(profile?.points).percent
 
   return (
     <section id="profil" className="py-20 px-4">
@@ -187,7 +177,7 @@ export function Dashboard() {
                   )}
                 </div>
                 <div className="flex items-center justify-center sm:justify-start gap-2 mt-1 mb-3 flex-wrap">
-                  <div className={`inline-flex items-center gap-1.5 bg-amber/10 border border-amber/40 ${rankInfo.color} font-sans text-xs font-semibold px-3 py-1 rounded-full uppercase tracking-widest`}>
+                  <div className={`inline-flex items-center gap-1.5 border font-sans text-xs font-semibold px-3 py-1 rounded-full uppercase tracking-widest ${rankInfo.badgeClass}`}>
                     <Crown className="w-3 h-3" />
                     {rankInfo.name}
                   </div>
